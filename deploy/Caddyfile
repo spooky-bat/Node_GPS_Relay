@@ -1,28 +1,37 @@
 # =============================================================================
 # Caddyfile - reverse proxy dla GPS Relay
 #
-# Instalacja:
-#   cp deploy/Caddyfile /etc/caddy/Caddyfile
-#   systemctl reload caddy
+# Ten sam plik dziala w dwoch wariantach wdrozenia:
 #
-# Podmien "gps.example.com" na swoja domene (rekord DNS typu A -> IP VPS).
+#   1) systemd (Caddy na hoscie):
+#        cp deploy/Caddyfile /etc/caddy/Caddyfile
+#        sed -i 's/gps.example.com/gps.twoja-domena.pl/g' /etc/caddy/Caddyfile
+#        systemctl reload caddy
+#
+#   2) Docker (docker-compose.yml):
+#        plik jest montowany do kontenera Caddy,
+#        a domena i adres serwera przychodza ze zmiennych GPS_DOMAIN
+#        i GPS_UPSTREAM (ustawiane w docker-compose.yml / .env).
+#
+# Domyslnie: domena "gps.example.com" (podmien na swoja - rekord DNS A -> IP VPS),
+# adres serwera "127.0.0.1:3000" (w Dockerze: "relay:3000").
 #
 # Caddy automatycznie:
 #   - wystawi certyfikat TLS (Let's Encrypt) i odnowi go,
 #   - obsluzy HTTPS dla zapytan trackerow,
 #   - obsluzy WSS (WebSocket po TLS) dla Horyzontu,
-#   - przekaze ruch na lokalny port Node.js (127.0.0.1:3000).
+#   - przekaze ruch na serwer Node.js.
 #
 # Node.js NIE jest wystawiony bezposrednio do internetu - to celowe.
 # =============================================================================
 
-gps.example.com {
+{$GPS_DOMAIN:gps.example.com} {
 	# Kompresja odpowiedzi (male oszczednosci, zero konfiguracji po stronie klienta).
 	encode zstd gzip
 
-	# Caly ruch (HTTP i WebSocket) idzie do jednego lokalnego procesu Node.js.
+	# Caly ruch (HTTP i WebSocket) idzie do jednego procesu Node.js.
 	# Caddy sam rozpoznaje naglowek Upgrade i przekazuje polaczenie WebSocket.
-	reverse_proxy 127.0.0.1:3000 {
+	reverse_proxy {$GPS_UPSTREAM:127.0.0.1:3000} {
 		# Naglowki informujace aplikacje, ze polaczenie przyszlo po HTTPS.
 		header_up X-Forwarded-Proto {scheme}
 		header_up X-Real-IP {remote_host}

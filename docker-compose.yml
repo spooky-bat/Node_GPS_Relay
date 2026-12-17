@@ -1,0 +1,94 @@
+# =============================================================================
+# docker-compose.yml - caly stack GPS Relay w dwoch kontenerach
+#
+#   relay  - nasz serwer Node.js (port 3000, widoczny TYLKO wewnatrz sieci
+#            Dockera - nie jest publikowany na hosta),
+#   caddy  - odbiorca ruchu z internetu: HTTPS/WSS na portach 80 i 443,
+#            przekazuje ruch do kontenera "relay".
+#
+# Dziala w dwoch sposobach uruchomienia:
+#
+#   1) Portainer: Stacks -> Add stack -> Repository (Git)
+#        - Repository URL: adres repozytorium z tym plikiem
+#        - Compose path: docker-compose.yml
+#        - Environment variables: GPS_DOMAIN=gps.twoja-domena.pl
+#        Portainer klonuje repozytorium na host Dockera i buduje obraz z
+#        Dockerfile. Wtedy dziala tez wzgledna sciezka do deploy/Caddyfile.
+#
+#   2) recznie na VPS (docker compose):
+#        docker compose up -d --build
+#        (ustawienia czytane z .env w katalogu projektu)
+#
+# GPS_DOMAIN to jedyna wymagana zmienna. Pozostale (LOG_LEVEL,
+# ALLOWED_ORIGINS, RATE_LIMIT_MAX itd.) mozna ustawic w Portainerze w sekcji
+# "Environment variables" stacka - puste oznacza wartosc domyslna z config.js.
+# =============================================================================
+
+services:
+  relay:
+    build: .
+    image: gps-relay:latest
+    restart: unless-stopped
+    environment:
+      # Wymuszone: w kontenerze 127.0.0.1 znaczyloby "tylko wewnatrz kontenera".
+      HOST: 0.0.0.0
+      PORT: "3000"
+      # Ustawienia aplikacji - puste = wartosc domyslna (config.js).
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      OSMAND_PATH: ${OSMAND_PATH:-}
+      OPERATION_TTL_MS: ${OPERATION_TTL_MS:-}
+      REGISTRY_SWEEP_MS: ${REGISTRY_SWEEP_MS:-}
+      MAX_OPERATIONS: ${MAX_OPERATIONS:-}
+      MAX_TRACKERS_PER_OPERATION: ${MAX_TRACKERS_PER_OPERATION:-}
+      WS_HEARTBEAT_INTERVAL_MS: ${WS_HEARTBEAT_INTERVAL_MS:-}
+      MAX_WS_MESSAGE_BYTES: ${MAX_WS_MESSAGE_BYTES:-}
+      MAX_SOCKETS: ${MAX_SOCKETS:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-}
+      MAX_URL_LENGTH: ${MAX_URL_LENGTH:-}
+      TRACKER_CODE_MAX_LENGTH: ${TRACKER_CODE_MAX_LENGTH:-}
+      TRACKER_LABEL_MAX_LENGTH: ${TRACKER_LABEL_MAX_LENGTH:-}
+      MAX_POSITION_AGE_MS: ${MAX_POSITION_AGE_MS:-}
+      MAX_FUTURE_SKEW_MS: ${MAX_FUTURE_SKEW_MS:-}
+    # Port widoczny tylko dla innych kontenerow (Caddy), nie dla internetu.
+    expose:
+      - "3000"
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - relay
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # Domena: z Portainera (Environment variables stacka) albo z .env.
+      GPS_DOMAIN: ${GPS_DOMAIN:-gps.example.com}
+      # Adres serwera w sieci Dockera (nazwa uslugi = nazwa hosta).
+      GPS_UPSTREAM: relay:3000
+    volumes:
+      # Ten sam Caddyfile co dla instalacji systemd - adres serwera jest
+      # podstawiany ze zmiennej GPS_UPSTREAM.
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certyfikaty Let's Encrypt i konfiguracja Caddy musza przetrwac
+      # restarty kontenera, dlatego leza w wolumenach.
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

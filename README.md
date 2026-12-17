@@ -15,6 +15,7 @@ listę aktualnie obserwowanych operacji.
 | [docs/PORADNIK_WDROZENIA.md](docs/PORADNIK_WDROZENIA.md) | osoba wdrażająca | pełna droga pozycji od trackera do przeglądarki, krok po kroku, z diagnostyką |
 | [docs/KLIENT_HORYZONT.md](docs/KLIENT_HORYZONT.md) | programista Horyzontu | jak napisać odbiornik: połączenie, rejestracja, heartbeat, parsowanie pozycji, reconnect |
 | [docs/NADAJNIK_TRACKER.md](docs/NADAJNIK_TRACKER.md) | konfigurujący trackery | przyjmowane parametry, różnice wobec standardu OsmAnd, odpowiedzi HTTP, checklist nadajnika |
+| [docs/DOCKER.md](docs/DOCKER.md) | wdrażający w Dockerze / Portainerze | cały stack (relay + Caddy) w dwóch kontenerach, stack z repozytorium Git w Portainerze, diagnostyka |
 | [PROTOCOL_TODO.md](PROTOCOL_TODO.md) | programista / projektant | wszystkie nieustalone kwestie protokołów i miejsca w kodzie |
 | [test-client/index.html](test-client/index.html) | tester | strona testowa: rejestracja operacji i podgląd pozycji na żywo |
 
@@ -219,6 +220,11 @@ adresu, albo tymczasowo wyczyść listę dozwolonych źródeł.
 
 ## 7. Wdrożenie na VPS (Debian / Ubuntu)
 
+> **Wariant Docker / Portainer:** cały stack (relay + Caddy) w dwóch kontenerach,
+> dodawany jako Stack z repozytorium Git w Portainerze — opis krok po kroku:
+> **[docs/DOCKER.md](docs/DOCKER.md)**. Pliki: `Dockerfile`, `docker-compose.yml`,
+> `.dockerignore`. Sekcje 7.1–7.7 poniżej opisują wariant systemd (bez Dockera).
+>
 > Pełna droga „od pustego serwera do pierwszej pozycji”, z punktami kontrolnymi
 > na każdym etapie, jest w osobnym pliku:
 > **[docs/PORADNIK_WDROZENIA.md](docs/PORADNIK_WDROZENIA.md)**. Poniżej skrót
@@ -496,10 +502,14 @@ Node_GPS_Relay/
 ├── docs/
 │   ├── PORADNIK_WDROZENIA.md  pełny poradnik: od serwera do pierwszej pozycji
 │   ├── KLIENT_HORYZONT.md    jak napisać odbiornik w aplikacji
-│   └── NADAJNIK_TRACKER.md   jak skonfigurować tracker (parametry, różnice)
+│   ├── NADAJNIK_TRACKER.md   jak skonfigurować tracker (parametry, różnice)
+│   └── DOCKER.md             wdrożenie w Dockerze / Portainerze (relay + Caddy)
+├── Dockerfile                 obraz serwera (Node.js 22 alpine)
+├── docker-compose.yml         stack: relay + Caddy (Portainer / docker compose)
+├── .dockerignore              co nie trafia do obrazu
 └── deploy/
     ├── gps-relay.service     usługa systemd
-    └── Caddyfile             reverse proxy z HTTPS/WSS
+    └── Caddyfile             reverse proxy z HTTPS/WSS (systemd i Docker)
 ```
 
 Każdy moduł ma komentarz w języku polskim wyjaśniający, za co odpowiada.

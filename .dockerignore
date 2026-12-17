@@ -1,0 +1,23 @@
+# Pliki, ktore NIE powinny trafiac do obrazu Dockera.
+
+node_modules
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+
+# Testy i strona testowa - nie sa czescia serwera.
+test
+test-client
+
+# Dokumentacja i pliki wdrozeniowe (Caddyfile montujemy jako wolumen).
+docs
+*.md
+PROTOCOL_TODO.md
+deploy
+
+# Docker - sama konfiguracja, nie jest potrzebna w obrazie.
+Dockerfile
+.dockerignore
+docker-compose.yml
