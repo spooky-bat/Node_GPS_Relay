@@ -11,6 +11,10 @@ Dockerze zarządzanym przez Portainer:
 Na hostcie Dockera nie musisz instalować Node.js ani nic kopiować ręcznie —
 Portainer sam pobierze repozytorium i zbuduje obraz z `Dockerfile`.
 
+> **VPS na Mikrusie?** Mikrus sam robi HTTPS dla subdomeny, więc Caddy nie
+> jest potrzebny. Instrukcja w osobnym pliku: **[docs/MIKRUS.md](MIKRUS.md)**
+> (compose path `docker-compose.mikrus.yml`).
+
 Dokument opisuje też wariant awaryjny: ręczne `docker compose` na VPS
 (sekcja 8).
 

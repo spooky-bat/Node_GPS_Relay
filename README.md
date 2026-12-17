@@ -16,6 +16,7 @@ listę aktualnie obserwowanych operacji.
 | [docs/KLIENT_HORYZONT.md](docs/KLIENT_HORYZONT.md) | programista Horyzontu | jak napisać odbiornik: połączenie, rejestracja, heartbeat, parsowanie pozycji, reconnect |
 | [docs/NADAJNIK_TRACKER.md](docs/NADAJNIK_TRACKER.md) | konfigurujący trackery | przyjmowane parametry, różnice wobec standardu OsmAnd, odpowiedzi HTTP, checklist nadajnika |
 | [docs/DOCKER.md](docs/DOCKER.md) | wdrażający w Dockerze / Portainerze | cały stack (relay + Caddy) w dwóch kontenerach, stack z repozytorium Git w Portainerze, diagnostyka |
+| [docs/MIKRUS.md](docs/MIKRUS.md) | wdrażający na VPS Mikrus | wariant bez Caddy: jaki port wpisać w panelu Mikrusa, subdomena z automatycznym HTTPS, IPv6 |
 | [PROTOCOL_TODO.md](PROTOCOL_TODO.md) | programista / projektant | wszystkie nieustalone kwestie protokołów i miejsca w kodzie |
 | [test-client/index.html](test-client/index.html) | tester | strona testowa: rejestracja operacji i podgląd pozycji na żywo |
 
@@ -503,9 +504,11 @@ Node_GPS_Relay/
 │   ├── PORADNIK_WDROZENIA.md  pełny poradnik: od serwera do pierwszej pozycji
 │   ├── KLIENT_HORYZONT.md    jak napisać odbiornik w aplikacji
 │   ├── NADAJNIK_TRACKER.md   jak skonfigurować tracker (parametry, różnice)
-│   └── DOCKER.md             wdrożenie w Dockerze / Portainerze (relay + Caddy)
+│   ├── DOCKER.md             wdrożenie w Dockerze / Portainerze (relay + Caddy)
+│   └── MIKRUS.md             wariant Mikrus: subdomena + HTTPS Mikrusa, bez Caddy
 ├── Dockerfile                 obraz serwera (Node.js 22 alpine)
 ├── docker-compose.yml         stack: relay + Caddy (Portainer / docker compose)
+├── docker-compose.mikrus.yml  wariant Mikrus: tylko relay z opublikowanym portem
 ├── .dockerignore              co nie trafia do obrazu
 └── deploy/
     ├── gps-relay.service     usługa systemd
