@@ -13,10 +13,13 @@
 # Uruchomienie w Portainerze:
 #   Stacks -> Add stack -> Repository
 #     Compose path:         docker-compose.mikrus.yml
-#     Environment variable: RELAY_PORT=40255   (dowolny wolny port TCP)
+#     Environment variable: PORT=40257   (dowolny wolny port TCP na VPS)
+#
+# Port musisz wybrac tak, zeby nikt inny na nim nie sluchal
+# (sprawdz: ss -ltnp | grep :PORT).
 #
 # Potem w panelu Mikrusa (albo komenda "domena"):
-#   horizongps.bieda.it -> port 40255
+#   horizongps.bieda.it -> port 40257
 #   checkbox "Port zrodlowy podaje dane szyfrowane w HTTPS" = ODZNACZONY
 #   (relay podaje zwykly HTTP, Mikrus szyfruje na zewnatrz)
 # =============================================================================
@@ -33,7 +36,8 @@ services:
       # "::" = nasluch na IPv6 (na Linuxie obejmuje tez IPv4).
       HOST: "::"
       # Port na VPS = ten, ktory wpiszesz w panelu Mikrusa.
-      PORT: "${RELAY_PORT:-40255}"
+      # Zmienna PORT widoczna w Portainerze - zmien ja, jesli port jest zajety.
+      PORT: "${PORT:-40257}"
       # Ustawienia aplikacji - puste = wartosc domyslna (config.js).
       LOG_LEVEL: ${LOG_LEVEL:-}
       OSMAND_PATH: ${OSMAND_PATH:-}

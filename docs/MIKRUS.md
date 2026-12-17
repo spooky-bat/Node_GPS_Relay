@@ -8,11 +8,11 @@ jakim porcie słucha nasz serwer.**
 | Miejsce | Port | Co to jest |
 |---|---|---|
 | Adres publiczny (trackery, Horyzont) | **443** | `https://horizongps.bieda.it` — obsługuje Mikrus (HTTPS/WSS automatycznie) |
-| Wpis w panelu Mikrusa / komenda `domena` | **Twój wybrany port, np. 40255** | port, na którym serwer słucha na VPS (IPv6) |
-| Ustawienie w `docker-compose.mikrus.yml` | `RELAY_PORT` (domyślnie `40255`) | ten sam numer wpisujesz w panelu Mikrusa |
+| Wpis w panelu Mikrusa / komenda `domena` | **Twój wybrany port, np. 40257** | port, na którym serwer słucha na VPS (IPv6) |
+| Ustawienie w `docker-compose.mikrus.yml` | `PORT` (domyślnie `40257`) | ten sam numer wpisujesz w panelu Mikrusa |
 
 Czyli: **w formularzu „Dodaj subdomenę” wpisujesz numer portu, na którym
-słucha Twój serwer na VPS** (np. `40255`). Nie wpisujesz tam 80 ani 443 —
+słucha Twój serwer na VPS** (np. `40257`). Nie wpisujesz tam 80 ani 443 —
 tych portów Mikrus nie udostępnia Twojemu VPS; ich rolę pełni reverse proxy
 Mikrusa.
 
@@ -20,7 +20,7 @@ Kontener działa z `network_mode: host` i nasłuchuje bezpośrednio na
 `HOST=::` (IPv6) — bez mapowania portów Dockera. Powód: mapowanie portów
 w Dockerze na Mikrusie potrafi wystawić port tylko na IPv4, a Mikrus łączy
 się z aplikacją **wyłącznie po IPv6** (błąd: „Nie znaleziono serwera HTTP
-nasłuchującego na adresie [2a01:...] i porcie 40255”).
+nasłuchującego na adresie [2a01:...] i porcie 40257”).
 
 ## 2. Jak to działa na Mikrusie
 
@@ -29,12 +29,12 @@ Tracker / Horyzont
    │  https://horizongps.bieda.it  (port 443, certyfikat Mikrusa)
    ▼
 Reverse proxy Mikrusa  (robi HTTPS, przekazuje dalej po IPv6)
-   │  http://[2a01:4f9:3a:4044::165]:40255
+   │  http://[2a01:4f9:3a:4044::165]:40257
    ▼
-Serwer GPS Relay w kontenerze (network_mode: host, HOST=::, PORT=40255)
+Serwer GPS Relay w kontenerze (network_mode: host, HOST=::, PORT=40257)
    │  zwykły HTTP + WebSocket, bez TLS
    ▼
-Odpowiada tym samym portem 40255 na IPv6 VPS
+Odpowiada tym samym portem 40257 na IPv6 VPS
 ```
 
 Konsekwencje:
@@ -53,12 +53,12 @@ Konsekwencje:
 
 ## 3. Wybór portu
 
-1. Wybierz wolny port TCP, np. `40255` (obok `40254` użytego dla
+1. Wybierz wolny port TCP, np. `40257` (obok `40254` użytego dla
    `omnittrack.bieda.it`).
 2. Sprawdź na VPS, czy nikt na nim nie słucha:
 
 ```bash
-ss -ltnp | grep :40255
+ss -ltnp | grep :40257
 ```
 
 Pusto = port wolny. Jeśli coś wypisze — wybierz inny.
@@ -76,27 +76,27 @@ Pusto = port wolny. Jeśli coś wypisze — wybierz inny.
 
    | Nazwa | Wartość |
    |---|---|
-   | `RELAY_PORT` | `40255` (Twój wybrany port) |
+   | `PORT` | `40257` (Twój wybrany port) |
    | `ALLOWED_ORIGINS` | opcjonalnie, np. `https://horyzont.twoja-domena.pl` |
 6. **Deploy the stack** (albo po `git push` na istniejącym stacku:
    **Update the stack → Pull and redeploy**).
 7. Sprawdź Logs kontenera `relay`: powinno być `serwer uruchomiony` z
-   `host: "::"`, `port: 40255`.
+   `host: "::"`, `port: 40257`.
 8. Sprawdź na VPS, że nasłuch jest na IPv6:
 
 ```bash
-ss -ltnp | grep :40255
+ss -ltnp | grep :40257
 ```
 
-Powinno pokazać linijkę z `:::40255` (albo `[::]:40255`). Jeśli widzisz
-tylko `0.0.0.0:40255` — nasłuch jest IPv4 i Mikrus go nie zobaczy; upewnij
+Powinno pokazać linijkę z `:::40257` (albo `[::]:40257`). Jeśli widzisz
+tylko `0.0.0.0:40257` — nasłuch jest IPv4 i Mikrus go nie zobaczy; upewnij
 się, że stack używa `docker-compose.mikrus.yml` z `network_mode: host`
 i `HOST: "::"`, i zredeployuj.
 
 Test lokalny po IPv6 (z VPS):
 
 ```bash
-curl -g "http://[::1]:40255/osmand?id=test&lat=52&lon=21&time=$(date +%s)"
+curl -g "http://[::1]:40257/osmand?id=test&lat=52&lon=21&time=$(date +%s)"
 # {"status":"ignored","reason":"brak aktywnej operacji dla tego kodu"}
 ```
 
@@ -110,18 +110,18 @@ W panelu Mikrusa (sekcja „Subdomeny (darmowe)”):
 
 - **Nazwa subdomeny:** `horizongps`
 - **Domena:** `bieda.it`
-- **Numer portu:** `40255`
+- **Numer portu:** `40257`
 - **„Port źródłowy podaje dane szyfrowane w HTTPS”:** odznaczone
 
 Albo z terminala VPS:
 
 ```bash
-domena horizongps.bieda.it 40255
+domena horizongps.bieda.it 40257
 ```
 
 Po kilku minutach status powinien zmienić się na zielony („wszystko OK”).
 Pomarańczowy („domena działa, ale błąd z backendem”) = Mikrus nie łączy się
-z portem — sprawdź, czy kontener działa i czy port to `40255`.
+z portem — sprawdź, czy kontener działa i czy port to `40257`.
 
 ## 6. Sprawdzenie
 
@@ -162,7 +162,7 @@ jako adres serwera i zarejestruj operację.
 ## 7. Aktualizacja i obsługa
 
 Bez zmian względem `docs/DOCKER.md`: w Portainerze po `git push` robisz
-**Update the stack → Pull and redeploy**. Zmiana `RELAY_PORT` wymaga także
+**Update the stack → Pull and redeploy**. Zmiana `PORT` wymaga także
 zmiany portu w panelu Mikrusa (usuń i dodaj subdomenę lub `domena` ponownie)
 oraz ponownego zdeployowania stacka.
 
@@ -170,7 +170,7 @@ oraz ponownego zdeployowania stacka.
 
 | Objaw | Przyczyna | Co zrobić |
 |---|---|---|
-| „Nie znaleziono serwera HTTP nasłuchującego na adresie [2a01:...]:PORT” | aplikacja nie działa na tym porcie, słucha tylko na IPv4 albo stack jest wdrożony z `docker-compose.yml` (z Caddy, bez portu 40255) | stack musi używać `docker-compose.mikrus.yml` (`network_mode: host`, `HOST=::`); sprawdź `ss -ltnp \| grep :PORT` — musi być `:::PORT`; najpierw uruchom stack, potem dodaj domenę |
+| „Nie znaleziono serwera HTTP nasłuchującego na adresie [2a01:...]:PORT” | aplikacja nie działa na tym porcie, słucha tylko na IPv4 albo stack jest wdrożony z `docker-compose.yml` (z Caddy, bez portu 40257) | stack musi używać `docker-compose.mikrus.yml` (`network_mode: host`, `HOST=::`); sprawdź `ss -ltnp \| grep :PORT` — musi być `:::PORT`; najpierw uruchom stack, potem dodaj domenę |
 | Status pomarańczowy „błąd z backendem” | Mikrus łączy się, ale port nie odpowiada | zły port w formularzu albo kontener nie wstał |
 | TLS/certyfikat | nie dotyczy — Mikrus robi certyfikat sam | nie instaluj Caddy ani certbota |
 | `curl` zwraca 404 | zła ścieżka | musi być `/osmand` |
