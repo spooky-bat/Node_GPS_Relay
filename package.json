@@ -1,0 +1,21 @@
+{
+  "name": "gps-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lekki serwer GPS Relay dla Horyzontu: odbiera pozycje z trackerow (OsmAnd HTTP) i przekazuje je klientom przez WebSocket.",
+  "license": "UNLICENSED",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "start:env": "node --env-file=.env src/server.js",
+    "test": "node --test",
+    "test:unit": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "node --test \"test/integration/**/*.test.js\""
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

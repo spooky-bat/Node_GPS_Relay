@@ -1,0 +1,12 @@
+# Zaleznosci instalowane przez npm (nie trafiaja do repozytorium)
+node_modules/
+
+# Pliki z sekretami i konfiguracja lokalna
+.env
+*.local
+
+# Logi i pliki tymczasowe
+*.log
+logs/
+.DS_Store
+Thumbs.db

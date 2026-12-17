@@ -1,0 +1,59 @@
+# =============================================================================
+# Caddyfile - reverse proxy dla GPS Relay
+#
+# Instalacja:
+#   cp deploy/Caddyfile /etc/caddy/Caddyfile
+#   systemctl reload caddy
+#
+# Podmien "gps.example.com" na swoja domene (rekord DNS typu A -> IP VPS).
+#
+# Caddy automatycznie:
+#   - wystawi certyfikat TLS (Let's Encrypt) i odnowi go,
+#   - obsluzy HTTPS dla zapytan trackerow,
+#   - obsluzy WSS (WebSocket po TLS) dla Horyzontu,
+#   - przekaze ruch na lokalny port Node.js (127.0.0.1:3000).
+#
+# Node.js NIE jest wystawiony bezposrednio do internetu - to celowe.
+# =============================================================================
+
+gps.example.com {
+	# Kompresja odpowiedzi (male oszczednosci, zero konfiguracji po stronie klienta).
+	encode zstd gzip
+
+	# Caly ruch (HTTP i WebSocket) idzie do jednego lokalnego procesu Node.js.
+	# Caddy sam rozpoznaje naglowek Upgrade i przekazuje polaczenie WebSocket.
+	reverse_proxy 127.0.0.1:3000 {
+		# Naglowki informujace aplikacje, ze polaczenie przyszlo po HTTPS.
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+
+		# Krotkie limity czasowe: tracker albo odpowiada szybko, albo nie jest
+		# wart trzymania polaczenia (chroni przed zawieszonymi klientami).
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 15s
+		}
+	}
+
+	# Logi dostepu trafiaja do dziennika systemd (journalctl -u caddy).
+	log {
+		output discard
+	}
+}
+
+# =============================================================================
+# Uwaga bezpieczenstwa:
+# Parametry zapytan trackerow (w tym kod trackera) NIE sa logowane, bo logi
+# sa wylaczone. Jesli kiedys je wlaczysz, pamietaj, ze adresy zawieraja kody
+# trackerow, ktore sa po czesci danymi wrazliwymi.
+#
+# W przyszlosci mozna tu dodac np. limit zadania na IP:
+#   rate_limit {
+#       zone tracker_ip {
+#           key {remote_host}
+#           events 120
+#           window 1m
+#       }
+#   }
+# (wymaga pluginu rate_limit w Caddy - nie jest czescia standardowej instalacji)
+# =============================================================================

@@ -1,0 +1,54 @@
+# =============================================================================
+# Usluga systemd dla serwera GPS Relay
+#
+# Instalacja (jako root):
+#   cp deploy/gps-relay.service /etc/systemd/system/gps-relay.service
+#   systemctl daemon-reload
+#   systemctl enable --now gps-relay
+#
+# Podglad logow:
+#   journalctl -u gps-relay -f
+# =============================================================================
+
+[Unit]
+Description=GPS Relay dla Horyzontu (odbior trackerow + WebSocket)
+# Startujemy po sieci, bo serwer nasluchuje na lokalnym porcie.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Dedykowany uzytkownik bez uprawnien administracyjnych.
+User=gpsrelay
+Group=gpsrelay
+# Katalog z projektem (patrz README - instalacja do /opt/gps-relay).
+WorkingDirectory=/opt/gps-relay
+# Konfiguracja w osobnym pliku, zeby nie trzymac sekretow w tym pliku uslugi.
+EnvironmentFile=/etc/gps-relay/env
+# Uruchamiamy Node bezposrednio, bez menedzera procesow.
+ExecStart=/usr/bin/node /opt/gps-relay/src/server.js
+# Zawsze restartuj po awarii.
+Restart=always
+RestartSec=3
+# Sygnaly zatrzymania: Node obsluguje SIGTERM i zamyka sie elegancko.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# --- Zabezpieczenia procesu ---
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_INET AF_INET6
+# Limit pamieci: serwer trzyma tylko rejestr w RAM, wiec 256 MB to duzo zapasu.
+# Gdyby proces przekroczyl limit, systemd go zrestartuje (a nie zabije VPS).
+MemoryMax=256M
+
+# Logi trafiaja do dziennika systemd (journalctl).
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# Wymusza koncowki linii LF we wszystkich plikach tekstowych,
+# niezaleznie od systemu, na ktorym projekt jest klonowany.
+# Powod: pliki w deploy/ (systemd, Caddy) musza miec LF na VPS z Linuxem.
+* text=auto eol=lf
+
+# Pliki binarne - bez zmian
+*.png binary
+*.jpg binary
+*.ico binary

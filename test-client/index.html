@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS Relay - strona testowa</title>
+<!--
+  ============================================================================
+  STRONA TESTOWA GPS RELAY
+  ----------------------------------------------------------------------------
+  Jeden plik, bez instalacji i bez internetu. Wystarczy otworzyć go w
+  przeglądarce (dwuklik), wpisać adres serwera i połączyć się.
+
+  Do czego służy:
+   - sprawdzenie, czy serwer przyjmuje rejestrację operacji,
+   - podgląd pozycji przychodzących z trackerów na żywo,
+   - odczytanie kodu trackera, który trzeba wpisać w urządzeniu,
+   - szybka diagnoza: czy problem jest w trackerze, czy w serwerze.
+
+  Czego NIE jest: to nie jest aplikacja Horyzont ani część produkcji.
+  Nie zapisuje historii i nie wysyła nigdzie danych poza Twój serwer.
+
+  Uwaga: jeśli na serwerze ustawisz ALLOWED_ORIGINS, przeglądarka otwierająca
+  ten plik z dysku wyśle origin "null" i zostanie odrzucona. Wtedy uruchom
+  stronę z tego samego adresu co serwer albo tymczasowo wyczyść ALLOWED_ORIGINS.
+
+  Format komunikatów jest PROPOZYCJĄ ROBOCZĄ (patrz PROTOCOL_TODO.md).
+  Gdy protokół się zmieni, zmiany wprowadza się w tym pliku oraz w
+  src/websocket/protocol.js.
+  ============================================================================
+-->
+<style>
+  :root {
+    --tlo: #0f1620;
+    --panel: #17202c;
+    --panel-2: #1e2937;
+    --ramka: #2b3a4d;
+    --tekst: #e6edf5;
+    --tekst-slaby: #9fb0c4;
+    --akcent: #3ea6ff;
+    --ok: #35c48d;
+    --blad: #ff6b6b;
+    --ostrzezenie: #f0b429;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--tlo);
+    color: var(--tekst);
+    font: 15px/1.5 "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  header { max-width: 1100px; margin: 0 auto 20px; }
+  h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
+  header p { margin: 0; color: var(--tekst-slaby); font-size: 14px; }
+
+  main { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--ramka);
+    border-radius: 10px;
+    padding: 16px;
+  }
+
+  .panel h2 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--tekst-slaby);
+  }
+
+  .siatka {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+  }
+
+  label { display: block; font-size: 13px; color: var(--tekst-slaby); margin-bottom: 4px; }
+
+  input {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--ramka);
+    background: var(--panel-2);
+    color: var(--tekst);
+    font: inherit;
+  }
+
+  input:focus { outline: 2px solid var(--akcent); outline-offset: 0; border-color: var(--akcent); }
+
+  .rzad { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+
+  button {
+    padding: 9px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--ramka);
+    background: var(--panel-2);
+    color: var(--tekst);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled) { border-color: var(--akcent); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  button.glowny { background: var(--akcent); border-color: var(--akcent); color: #06121f; font-weight: 600; }
+
+  .status { margin: 12px 0 0; font-size: 14px; color: var(--tekst-slaby); }
+  .status.ok { color: var(--ok); }
+  .status.blad { color: var(--blad); }
+  .hint { margin: 10px 0 0; font-size: 13px; color: var(--tekst-slaby); }
+
+  .tracker {
+    border: 1px solid var(--ramka);
+    border-radius: 8px;
+    padding: 12px;
+    background: var(--panel-2);
+    margin-bottom: 10px;
+  }
+
+  .tracker .gora { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .tracker .kod { font-family: ui-monospace, Consolas, monospace; font-size: 16px; color: var(--akcent); }
+  .tracker .nazwa { font-weight: 600; }
+
+  .adres {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #0b1119;
+    border: 1px dashed var(--ramka);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+    color: var(--tekst-slaby);
+    word-break: break-all;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--ramka); }
+  th { color: var(--tekst-slaby); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }
+  td.num { font-variant-numeric: tabular-nums; }
+  tbody tr:first-child td { background: rgba(62, 166, 255, 0.08); }
+
+  .pusta { color: var(--tekst-slaby); padding: 14px 8px; }
+
+  #log {
+    max-height: 240px;
+    overflow-y: auto;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  .wpis { padding: 2px 0; border-bottom: 1px solid rgba(43, 58, 77, 0.5); }
+  .wpis .czas { color: var(--tekst-slaby); margin-right: 8px; }
+  .wpis.ok .tresc { color: var(--ok); }
+  .wpis.blad .tresc { color: var(--blad); }
+  .wpis.ostrzezenie .tresc { color: var(--ostrzezenie); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>GPS Relay - strona testowa</h1>
+  <p>Narzędzie pomocnicze. Łączy się z serwerem przez WebSocket, rejestruje operację i pokazuje pozycje z trackerów na żywo.</p>
+</header>
+
+<main>
+
+  <!-- ======================= POŁĄCZENIE ======================= -->
+  <section class="panel">
+    <h2>1. Połączenie</h2>
+    <div class="siatka">
+      <div>
+        <label for="adres">Adres serwera (WebSocket)</label>
+        <input id="adres" value="ws://127.0.0.1:3000" spellcheck="false">
+      </div>
+      <div>
+        <label for="operacja">Operacja</label>
+        <input id="operacja" value="test-1" spellcheck="false">
+      </div>
+      <div>
+        <label for="grupa">Grupa (opcjonalnie)</label>
+        <input id="grupa" value="test" spellcheck="false">
+      </div>
+      <div>
+        <label for="uzytkownik">Użytkownik (opcjonalnie)</label>
+        <input id="uzytkownik" value="ja" spellcheck="false">
+      </div>
+    </div>
+    <div class="rzad">
+      <button id="polacz" class="glowny">Połącz i zarejestruj</button>
+      <button id="rozlacz" disabled>Rozłącz</button>
+      <span id="status" class="status">nie połączono</span>
+    </div>
+    <p class="hint">
+      Lokalnie: <code>ws://127.0.0.1:3000</code>. Na VPS przez Caddy:
+      <code>wss://gps.twoja-domena.pl</code>.
+    </p>
+  </section>
+
+  <!-- ======================= TRACKERY ======================= -->
+  <section class="panel">
+    <h2>2. Trackery tej operacji</h2>
+    <div id="trackery"></div>
+    <div class="rzad">
+      <button id="dodajTracker">+ Dodaj tracker</button>
+    </div>
+    <p class="hint">
+      Puste pole kodu oznacza: „serwerze, wygeneruj kod sam” (wygodne dla telefonu).
+      Kod podany ręcznie zostaje bez zmian - tak wpisujesz tracker zewnętrzny,
+      np. własny identyfikator urządzenia.
+    </p>
+    <div id="trackeryWynik"></div>
+  </section>
+
+  <!-- ======================= POZYCJE ======================= -->
+  <section class="panel">
+    <h2>3. Ostatnie pozycje</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Tracker</th>
+          <th>Nazwa</th>
+          <th>Szerokość</th>
+          <th>Długość</th>
+          <th>Wys.</th>
+          <th>Prędkość</th>
+          <th>Kier.</th>
+          <th>Bateria</th>
+          <th>Czas trackera</th>
+          <th>Wiek</th>
+        </tr>
+      </thead>
+      <tbody id="pozycje">
+        <tr><td class="pusta" colspan="10">Brak pozycji. Zarejestruj operację i wyślij pakiet z trackera.</td></tr>
+      </tbody>
+    </table>
+    <p class="hint" id="licznik">Odebrane pozycje: 0</p>
+  </section>
+
+  <!-- ======================= DZIENNIK ======================= -->
+  <section class="panel">
+    <h2>4. Dziennik zdarzeń</h2>
+    <div id="log"></div>
+  </section>
+
+</main>
+
+<script>
+'use strict';
+
+// ===========================================================================
+// Stan strony. Wszystko trzymamy w jednym miejscu, żeby łatwo było prześledzić.
+// ===========================================================================
+const stan = {
+  socket: null,          // aktualne połączenie WebSocket
+  heartbeat: null,       // timer wysyłający znak życia do serwera
+  wiek: null,            // timer odświeżający kolumnę "Wiek"
+  reconnect: null,       // timer ponownego łączenia
+  rozlaczonoRecznie: false,
+  odebrane: 0,
+  pozycje: new Map(),    // kod trackera -> najnowsza pozycja
+  trackery: new Map(),   // kod trackera -> { kod, nazwa }
+};
+
+// ---------------------------------------------------------------------------
+// Skróty do elementów strony
+// ---------------------------------------------------------------------------
+const el = {
+  adres: document.getElementById('adres'),
+  operacja: document.getElementById('operacja'),
+  grupa: document.getElementById('grupa'),
+  uzytkownik: document.getElementById('uzytkownik'),
+  polacz: document.getElementById('polacz'),
+  rozlacz: document.getElementById('rozlacz'),
+  status: document.getElementById('status'),
+  trackery: document.getElementById('trackery'),
+  trackeryWynik: document.getElementById('trackeryWynik'),
+  dodajTracker: document.getElementById('dodajTracker'),
+  pozycje: document.getElementById('pozycje'),
+  licznik: document.getElementById('licznik'),
+  log: document.getElementById('log'),
+};
+
+// ---------------------------------------------------------------------------
+// Drobne funkcje pomocnicze
+// ---------------------------------------------------------------------------
+
+/** Godzina w formacie HH:MM:SS - do dziennika. */
+function godzina() {
+  return new Date().toLocaleTimeString('pl-PL', { hour12: false });
+}
+
+/** Dodaje wpis do dziennika (najnowszy na górze). */
+function loguj(tresc, rodzaj = '') {
+  const wpis = document.createElement('div');
+  wpis.className = 'wpis ' + rodzaj;
+
+  const czas = document.createElement('span');
+  czas.className = 'czas';
+  czas.textContent = godzina();
+
+  const tekst = document.createElement('span');
+  tekst.className = 'tresc';
+  tekst.textContent = tresc;
+
+  wpis.append(czas, tekst);
+  el.log.prepend(wpis);
+
+  // Dziennik nie może rosnąć w nieskończoność.
+  while (el.log.children.length > 200) {
+    el.log.lastChild.remove();
+  }
+}
+
+/** Ustawia komunikat statusu pod przyciskami. */
+function ustawStatus(tekst, rodzaj = '') {
+  el.status.textContent = tekst;
+  el.status.className = 'status ' + rodzaj;
+}
+
+/**
+ * Domyślny adres serwera.
+ * Gdy stronę otwieramy z serwera (http/https), używamy tego samego adresu.
+ * Gdy otwieramy plik z dysku, zakładamy lokalny serwer.
+ */
+function domyslnyAdres() {
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    const protokol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return protokol + '//' + location.host;
+  }
+  return 'ws://127.0.0.1:3000';
+}
+
+/** Zamienia adres WebSocket na adres HTTP (do przykładu dla trackera). */
+function adresHttp(wsAdres) {
+  return String(wsAdres).replace(/^ws(s?):\/\//, 'http$1://').replace(/\/+$/, '');
+}
+
+/** Formatuje liczbę do wyświetlenia; brak danych = kreska. */
+function liczba(wartosc, jednostka = '') {
+  if (wartosc === null || wartosc === undefined) {
+    return '-';
+  }
+  return String(wartosc) + jednostka;
+}
+
+/** Odmiana czasu: 1 s, 2 min, 3 godz. */
+function wiekTekst(isoCzas) {
+  const czas = Date.parse(isoCzas);
+  if (Number.isNaN(czas)) {
+    return '-';
+  }
+  const sekundy = Math.max(0, Math.round((Date.now() - czas) / 1000));
+  if (sekundy < 60) {
+    return sekundy + ' s';
+  }
+  const minuty = Math.round(sekundy / 60);
+  if (minuty < 60) {
+    return minuty + ' min';
+  }
+  return Math.round(minuty / 60) + ' godz.';
+}
+
+// ---------------------------------------------------------------------------
+// Obsługa listy trackerów (sekcja 2)
+// ---------------------------------------------------------------------------
+
+/**
+ * Rysuje pole do wpisania kodu i nazwy trackera.
+ * Puste pole kodu = prośba do serwera o wygenerowanie kodu.
+ */
+function dodajPoleTrackera(kod = '', nazwa = '') {
+  const box = document.createElement('div');
+  box.className = 'tracker';
+
+  const gora = document.createElement('div');
+  gora.className = 'gora';
+
+  const etykietaKod = document.createElement('label');
+  etykietaKod.textContent = 'Kod trackera (albo puste = wygeneruj)';
+  const poleKod = document.createElement('input');
+  poleKod.value = kod;
+  poleKod.placeholder = 'np. kontener-04';
+  poleKod.spellcheck = false;
+  poleKod.dataset.rola = 'kod';
+
+  const etykietaNazwa = document.createElement('label');
+  etykietaNazwa.textContent = 'Nazwa (label)';
+  const poleNazwa = document.createElement('input');
+  poleNazwa.value = nazwa;
+  poleNazwa.placeholder = 'np. Kontener 04';
+  poleNazwa.dataset.rola = 'nazwa';
+
+  const usun = document.createElement('button');
+  usun.textContent = 'Usuń';
+  usun.addEventListener('click', () => box.remove());
+
+  gora.append(etykietaKod, poleKod, etykietaNazwa, poleNazwa, usun);
+  box.append(gora);
+  el.trackery.append(box);
+}
+
+/** Odczytuje listę trackerów z pól na stronie. */
+function zebranyTrackery() {
+  return Array.from(el.trackery.querySelectorAll('.tracker')).map((box) => {
+    const kod = box.querySelector('[data-rola="kod"]').value.trim();
+    const nazwa = box.querySelector('[data-rola="nazwa"]').value.trim();
+    return { kod, nazwa };
+  });
+}
+
+/**
+ * Po potwierdzeniu rejestracji rysujemy karty z gotowymi kodami
+ * i przykładowym adresem, który można wkleić do trackera.
+ */
+function pokazTrackery(lista, wsAdres) {
+  el.trackeryWynik.innerHTML = '';
+
+  for (const tracker of lista) {
+    const box = document.createElement('div');
+    box.className = 'tracker';
+
+    const gora = document.createElement('div');
+    gora.className = 'gora';
+
+    const opis = document.createElement('div');
+    const kodEl = document.createElement('div');
+    kodEl.className = 'kod';
+    kodEl.textContent = tracker.code;
+    const nazwaEl = document.createElement('div');
+    nazwaEl.className = 'nazwa';
+    nazwaEl.textContent = tracker.label || '(bez nazwy)';
+    opis.append(kodEl, nazwaEl);
+
+    const kopiuj = document.createElement('button');
+    kopiuj.textContent = 'Kopiuj kod';
+    kopiuj.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(tracker.code);
+        loguj('Skopiowano kod: ' + tracker.code, 'ok');
+      } catch (error) {
+        loguj('Nie udało się skopiować kodu - zaznacz go ręcznie.', 'ostrzezenie');
+      }
+    });
+
+    gora.append(opis, kopiuj);
+
+    // Przykładowy adres dla trackera. Nazwy parametrów są PROPOZYCJĄ -
+    // ostateczny format zależy od urządzenia (patrz PROTOCOL_TODO.md).
+    const przyklad = adresHttp(wsAdres) + '/osmand?id=' + encodeURIComponent(tracker.code)
+      + '&lat=%lat&lon=%lon&alt=%alt&speed=%speed&bearing=%bearing&batt=%batt&time=%timestamp';
+
+    const adresEl = document.createElement('div');
+    adresEl.className = 'adres';
+    adresEl.textContent = przyklad;
+
+    box.append(gora, adresEl);
+    el.trackeryWynik.append(box);
+
+    stan.trackery.set(tracker.code, { kod: tracker.code, nazwa: tracker.label || '' });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tabela pozycji (sekcja 3)
+// ---------------------------------------------------------------------------
+
+function odswiezTabele() {
+  if (stan.pozycje.size === 0) {
+    el.pozycje.innerHTML = '<tr><td class="pusta" colspan="10">Brak pozycji. Zarejestruj operację i wyślij pakiet z trackera.</td></tr>';
+    return;
+  }
+
+  // Najnowsze pozycje na górze.
+  const lista = Array.from(stan.pozycje.values())
+    .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
+
+  const fragment = document.createDocumentFragment();
+
+  for (const pozycja of lista) {
+    const wiersz = document.createElement('tr');
+    const komorki = [
+      [pozycja.tracker, ''],
+      [pozycja.label || '-', ''],
+      [pozycja.lat, 'num'],
+      [pozycja.lon, 'num'],
+      [liczba(pozycja.alt, ' m'), 'num'],
+      [liczba(pozycja.speed, ''), 'num'],
+      [liczba(pozycja.bearing, '°'), 'num'],
+      [liczba(pozycja.battery, ' %'), 'num'],
+      [new Date(pozycja.timestamp).toLocaleTimeString('pl-PL', { hour12: false }), 'num'],
+      [wiekTekst(pozycja.receivedAt), 'num'],
+    ];
+
+    for (const [tresc, klasa] of komorki) {
+      const td = document.createElement('td');
+      td.textContent = tresc;
+      if (klasa) {
+        td.className = klasa;
+      }
+      wiersz.append(td);
+    }
+
+    fragment.append(wiersz);
+  }
+
+  el.pozycje.replaceChildren(fragment);
+}
+
+// ---------------------------------------------------------------------------
+// Obsługa komunikatów z serwera
+// ---------------------------------------------------------------------------
+
+function obsluzKomunikat(tekst) {
+  let wiadomosc;
+  try {
+    wiadomosc = JSON.parse(tekst);
+  } catch (error) {
+    loguj('Serwer przysłał coś, co nie jest JSON-em: ' + tekst.slice(0, 120), 'blad');
+    return;
+  }
+
+  switch (wiadomosc.type) {
+    case 'registered':
+      loguj('Operacja zarejestrowana: ' + wiadomosc.operation + ' (trackery: ' + wiadomosc.trackers.length + ')', 'ok');
+      pokazTrackery(wiadomosc.trackers, el.adres.value);
+      ustawStatus('połączono i zarejestrowano: ' + wiadomosc.operation, 'ok');
+      break;
+
+    case 'position':
+      stan.odebrane += 1;
+      stan.pozycje.set(wiadomosc.tracker, wiadomosc);
+      // Tabela nie może rosnąć bez końca - trzymamy 50 najnowszych trackerów.
+      if (stan.pozycje.size > 50) {
+        const najstarszy = Array.from(stan.pozycje.entries())
+          .sort((a, b) => Date.parse(a[1].receivedAt) - Date.parse(b[1].receivedAt))[0];
+        stan.pozycje.delete(najstarszy[0]);
+      }
+      odswiezTabele();
+      el.licznik.textContent = 'Odebrane pozycje: ' + stan.odebrane;
+      break;
+
+    case 'pong':
+      loguj('Heartbeat potwierdzony (odświeżone operacje: ' + wiadomosc.refreshed + ')');
+      break;
+
+    case 'operation_expired':
+      loguj('Operacja wygasła - rejestruję ponownie...', 'ostrzezenie');
+      ustawStatus('operacja wygasła, odnawiam', 'ostrzezenie');
+      // Automatyczne odnowienie: dokładnie to powinien robić Horyzont.
+      setTimeout(() => {
+        if (stan.socket && stan.socket.readyState === WebSocket.OPEN) {
+          wyslijRejestracje();
+        }
+      }, 500);
+      break;
+
+    case 'error':
+      loguj('Błąd serwera [' + wiadomosc.code + ']: ' + wiadomosc.reason, 'blad');
+      break;
+
+    default:
+      loguj('Nieznany komunikat: ' + wiadomosc.type, 'ostrzezenie');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Połączenie: otwieranie, rejestracja, heartbeat, zamykanie
+// ---------------------------------------------------------------------------
+
+/** Wysyła komunikat rejestracji na podstawie pól ze strony. */
+function wyslijRejestracje() {
+  const payload = {
+    type: 'register',
+    operation: el.operacja.value.trim(),
+    group: el.grupa.value.trim() || null,
+    user: el.uzytkownik.value.trim() || null,
+    trackers: zebranyTrackery().map((tracker) => ({
+      code: tracker.kod || null,
+      label: tracker.nazwa || null,
+    })),
+  };
+
+  stan.socket.send(JSON.stringify(payload));
+  loguj('Wysłano rejestrację operacji: ' + payload.operation);
+}
+
+/** Uruchamia timer znaku życia (domyślnie co 25 s). */
+function startHeartbeat() {
+  stopHeartbeat();
+  stan.heartbeat = setInterval(() => {
+    if (stan.socket && stan.socket.readyState === WebSocket.OPEN) {
+      stan.socket.send(JSON.stringify({
+        type: 'heartbeat',
+        operation: el.operacja.value.trim(),
+      }));
+    }
+  }, 25000);
+}
+
+function stopHeartbeat() {
+  if (stan.heartbeat !== null) {
+    clearInterval(stan.heartbeat);
+    stan.heartbeat = null;
+  }
+}
+
+/** Łączy się z serwerem. */
+function polacz() {
+  rozlacz(false);
+
+  const adres = el.adres.value.trim();
+  if (!adres) {
+    ustawStatus('podaj adres serwera', 'blad');
+    return;
+  }
+
+  el.polacz.disabled = true;
+  ustawStatus('łączę się z ' + adres + '...');
+  loguj('Łączę się z ' + adres);
+
+  let socket;
+  try {
+    socket = new WebSocket(adres);
+  } catch (error) {
+    el.polacz.disabled = false;
+    ustawStatus('niepoprawny adres serwera', 'blad');
+    loguj('Nie da się otworzyć połączenia: ' + error.message, 'blad');
+    return;
+  }
+
+  stan.socket = socket;
+
+  socket.addEventListener('open', () => {
+    el.rozlacz.disabled = false;
+    loguj('Połączenie otwarte', 'ok');
+    ustawStatus('połączono, rejestruję operację...', 'ok');
+    wyslijRejestracje();
+    startHeartbeat();
+  });
+
+  socket.addEventListener('message', (event) => {
+    obsluzKomunikat(typeof event.data === 'string' ? event.data : '');
+  });
+
+  socket.addEventListener('error', () => {
+    loguj('Błąd połączenia WebSocket (szczegóły bywają ukryte przez przeglądarkę)', 'blad');
+  });
+
+  socket.addEventListener('close', (event) => {
+    // Jeśli to już nie jest aktualne połączenie (np. zastąpione nowym),
+    // ignorujemy zdarzenie - inaczej powstałyby podwójne próby łączenia.
+    if (stan.socket !== socket) {
+      return;
+    }
+
+    stan.socket = null;
+    stopHeartbeat();
+    el.rozlacz.disabled = true;
+    el.polacz.disabled = false;
+    loguj('Połączenie zamknięte (kod ' + event.code + ')', 'ostrzezenie');
+
+    if (stan.rozlaczonoRecznie) {
+      ustawStatus('rozłączono', '');
+      return;
+    }
+
+    ustawStatus('połączenie przerwane - ponawiam za 3 s', 'ostrzezenie');
+    stan.reconnect = setTimeout(() => {
+      stan.reconnect = null;
+      polacz();
+    }, 3000);
+  });
+}
+
+/** Zamyka połączenie i czyści timery. */
+function rozlacz(recznie = true) {
+  stan.rozlaczonoRecznie = recznie;
+
+  if (stan.reconnect !== null) {
+    clearTimeout(stan.reconnect);
+    stan.reconnect = null;
+  }
+
+  stopHeartbeat();
+
+  if (stan.socket) {
+    const socket = stan.socket;
+    stan.socket = null;
+    try {
+      socket.close(1000, 'zamknięte przez użytkownika');
+    } catch (error) {
+      // Połączenie mogło już być zamknięte.
+    }
+  }
+
+  if (recznie) {
+    el.polacz.disabled = false;
+    el.rozlacz.disabled = true;
+    ustawStatus('rozłączono', '');
+  }
+}
+
+/** Odświeża kolumnę "Wiek" co sekundę, bez ponownego rysowania całości. */
+function startWiek() {
+  if (stan.wiek !== null) {
+    return;
+  }
+  stan.wiek = setInterval(() => {
+    const wiersze = el.pozycje.querySelectorAll('tr');
+    let indeks = 0;
+    const lista = Array.from(stan.pozycje.values())
+      .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
+
+    for (const wiersz of wiersze) {
+      const pozycja = lista[indeks];
+      indeks += 1;
+      if (!pozycja) {
+        continue;
+      }
+      const ostatniaKomorka = wiersz.lastElementChild;
+      if (ostatniaKomorka) {
+        ostatniaKomorka.textContent = wiekTekst(pozycja.receivedAt);
+      }
+    }
+  }, 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Podłączenie zdarzeń i start strony
+// ---------------------------------------------------------------------------
+
+el.adres.value = domyslnyAdres();
+
+el.polacz.addEventListener('click', polacz);
+el.rozlacz.addEventListener('click', () => rozlacz(true));
+el.dodajTracker.addEventListener('click', () => dodajPoleTrackera());
+
+// Wygodny start: jedno pole na kod trackera, resztę uzupełnia serwer.
+dodajPoleTrackera('', 'Mój telefon');
+startWiek();
+
+loguj('Strona gotowa. Ustaw adres serwera i kliknij „Połącz i zarejestruj”.');
+if (location.protocol === 'file:') {
+  loguj('Strona otwarta z pliku. Pamiętaj, że serwer z ustawionym ALLOWED_ORIGINS odrzuci origin "null".', 'ostrzezenie');
+}
+</script>
+
+</body>
+</html>
