@@ -8,14 +8,19 @@ jakim porcie słucha nasz serwer.**
 | Miejsce | Port | Co to jest |
 |---|---|---|
 | Adres publiczny (trackery, Horyzont) | **443** | `https://horizongps.bieda.it` — obsługuje Mikrus (HTTPS/WSS automatycznie) |
-| Wpis w panelu Mikrusa / komenda `domena` | **Twój wybrany port, np. 40255** | port, na którym słucha aplikacja na VPS (IPv6) |
-| W kontenerze Dockera | **3000** | port wewnątrz kontenera `relay` (nie zmieniasz go) |
-| Mapowanie w `docker-compose.mikrus.yml` | `RELAY_PORT:3000` = np. `40255:3000` | łączy port z VPS z portem w kontenerze |
+| Wpis w panelu Mikrusa / komenda `domena` | **Twój wybrany port, np. 40255** | port, na którym serwer słucha na VPS (IPv6) |
+| Ustawienie w `docker-compose.mikrus.yml` | `RELAY_PORT` (domyślnie `40255`) | ten sam numer wpisujesz w panelu Mikrusa |
 
-Czyli: **w formularzu „Dodaj subdomenę” wpisujesz numer portu, który
-opublikowałeś w Dockerze** (np. `40255`). Nie wpisujesz tam 80 ani 443 —
+Czyli: **w formularzu „Dodaj subdomenę” wpisujesz numer portu, na którym
+słucha Twój serwer na VPS** (np. `40255`). Nie wpisujesz tam 80 ani 443 —
 tych portów Mikrus nie udostępnia Twojemu VPS; ich rolę pełni reverse proxy
 Mikrusa.
+
+Kontener działa z `network_mode: host` i nasłuchuje bezpośrednio na
+`HOST=::` (IPv6) — bez mapowania portów Dockera. Powód: mapowanie portów
+w Dockerze na Mikrusie potrafi wystawić port tylko na IPv4, a Mikrus łączy
+się z aplikacją **wyłącznie po IPv6** (błąd: „Nie znaleziono serwera HTTP
+nasłuchującego na adresie [2a01:...] i porcie 40255”).
 
 ## 2. Jak to działa na Mikrusie
 
@@ -26,9 +31,10 @@ Tracker / Horyzont
 Reverse proxy Mikrusa  (robi HTTPS, przekazuje dalej po IPv6)
    │  http://[2a01:4f9:3a:4044::165]:40255
    ▼
-Docker na VPS  (port 40255 -> kontener relay:3000)
+Serwer GPS Relay w kontenerze (network_mode: host, HOST=::, PORT=40255)
+   │  zwykły HTTP + WebSocket, bez TLS
    ▼
-Serwer GPS Relay  (zwykły HTTP + WebSocket, bez TLS)
+Odpowiada tym samym portem 40255 na IPv6 VPS
 ```
 
 Konsekwencje:
@@ -38,8 +44,9 @@ Konsekwencje:
   (tylko kontener `relay`), a nie `docker-compose.yml`.
 - **Checkbox „Port źródłowy podaje dane szyfrowane w HTTPS” zostaw
   ODZNACZONY** — nasz serwer podaje zwykły HTTP, Mikrus szyfruje na zewnątrz.
-- Aplikacja **musi słuchać na IPv6**. Dlatego w compose publikujemy port
-  normalnie (`ports:`), bez przypinania do `127.0.0.1` / IPv4.
+- Aplikacja **musi słuchać na IPv6**. Dlatego compose używa
+  `network_mode: host` i `HOST=::`, a serwer słucha na porcie VPS bezpośrednio
+  (bez `ports:`/mapowania Dockera).
 - Domena w panelu może wskazać **dowolny port TCP** (nie musi być z puli
   portów IPv4 z panelu).
 - Subdomena działa **tylko dla HTTP/HTTPS** — nie dla SSH itp.
@@ -71,9 +78,27 @@ Pusto = port wolny. Jeśli coś wypisze — wybierz inny.
    |---|---|
    | `RELAY_PORT` | `40255` (Twój wybrany port) |
    | `ALLOWED_ORIGINS` | opcjonalnie, np. `https://horyzont.twoja-domena.pl` |
-6. **Deploy the stack**.
+6. **Deploy the stack** (albo po `git push` na istniejącym stacku:
+   **Update the stack → Pull and redeploy**).
 7. Sprawdź Logs kontenera `relay`: powinno być `serwer uruchomiony` z
-   `host: "0.0.0.0"`, `port: 3000`.
+   `host: "::"`, `port: 40255`.
+8. Sprawdź na VPS, że nasłuch jest na IPv6:
+
+```bash
+ss -ltnp | grep :40255
+```
+
+Powinno pokazać linijkę z `:::40255` (albo `[::]:40255`). Jeśli widzisz
+tylko `0.0.0.0:40255` — nasłuch jest IPv4 i Mikrus go nie zobaczy; upewnij
+się, że stack używa `docker-compose.mikrus.yml` z `network_mode: host`
+i `HOST: "::"`, i zredeployuj.
+
+Test lokalny po IPv6 (z VPS):
+
+```bash
+curl -g "http://[::1]:40255/osmand?id=test&lat=52&lon=21&time=$(date +%s)"
+# {"status":"ignored","reason":"brak aktywnej operacji dla tego kodu"}
+```
 
 **Kolejność ma znaczenie:** najpierw uruchom stack, **potem** dodawaj
 subdomenę. Mikrus przed utworzeniem subdomeny sprawdza, czy aplikacja na tym
@@ -145,7 +170,7 @@ oraz ponownego zdeployowania stacka.
 
 | Objaw | Przyczyna | Co zrobić |
 |---|---|---|
-| „Domena nie została utworzona” | aplikacja nie działa na tym porcie albo zwraca 50x | sprawdź Logs `relay`, `ss -ltnp \| grep :PORT` na VPS; najpierw uruchom stack, potem dodaj domenę |
+| „Nie znaleziono serwera HTTP nasłuchującego na adresie [2a01:...]:PORT” | aplikacja nie działa na tym porcie, słucha tylko na IPv4 albo stack jest wdrożony z `docker-compose.yml` (z Caddy, bez portu 40255) | stack musi używać `docker-compose.mikrus.yml` (`network_mode: host`, `HOST=::`); sprawdź `ss -ltnp \| grep :PORT` — musi być `:::PORT`; najpierw uruchom stack, potem dodaj domenę |
 | Status pomarańczowy „błąd z backendem” | Mikrus łączy się, ale port nie odpowiada | zły port w formularzu albo kontener nie wstał |
 | TLS/certyfikat | nie dotyczy — Mikrus robi certyfikat sam | nie instaluj Caddy ani certbota |
 | `curl` zwraca 404 | zła ścieżka | musi być `/osmand` |

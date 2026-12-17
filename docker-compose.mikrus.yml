@@ -3,21 +3,22 @@
 #
 # Na Mikrusie subdomena (np. horizongps.bieda.it) jest podpinana do
 # [adres IPv6 VPS]:PORT i to Mikrus robi HTTPS (wlasny reverse proxy).
-# Dlatego NIE uzywamy tu Caddy - wystarczy sam kontener relay z opublikowanym
-# portem.
+# Dlatego NIE uzywamy tu Caddy - wystarczy sam kontener relay.
+#
+# Kontener dziala z network_mode: host, a serwer slucha bezposrednio na
+# porcie VPS i na IPv6 (HOST=::). To omija mapowanie portow Dockera, ktore
+# na Mikrusie potrafi wystawic port tylko na IPv4 - a Mikrus laczy sie
+# wylacznie po IPv6.
 #
 # Uruchomienie w Portainerze:
 #   Stacks -> Add stack -> Repository
-#     Compose path:        docker-compose.mikrus.yml
+#     Compose path:         docker-compose.mikrus.yml
 #     Environment variable: RELAY_PORT=40255   (dowolny wolny port TCP)
 #
 # Potem w panelu Mikrusa (albo komenda "domena"):
 #   horizongps.bieda.it -> port 40255
 #   checkbox "Port zrodlowy podaje dane szyfrowane w HTTPS" = ODZNACZONY
 #   (relay podaje zwykly HTTP, Mikrus szyfruje na zewnatrz)
-#
-# Uwaga: Mikrus wymaga IPv6 - port publikujemy na wszystkich interfejsach,
-# wiec jest dostepny takze na adresie IPv6 VPS.
 # =============================================================================
 
 services:
@@ -25,10 +26,14 @@ services:
     build: .
     image: gps-relay:latest
     restart: unless-stopped
+    # Serwer slucha bezposrednio na sieci VPS - bez mapowania portow Dockera.
+    # Dzieki temu nasluch jest widoczny na adresie IPv6 VPS-a.
+    network_mode: host
     environment:
-      # Wymuszone: w kontenerze 127.0.0.1 znaczyloby "tylko wewnatrz kontenera".
-      HOST: 0.0.0.0
-      PORT: "3000"
+      # "::" = nasluch na IPv6 (na Linuxie obejmuje tez IPv4).
+      HOST: "::"
+      # Port na VPS = ten, ktory wpiszesz w panelu Mikrusa.
+      PORT: "${RELAY_PORT:-40255}"
       # Ustawienia aplikacji - puste = wartosc domyslna (config.js).
       LOG_LEVEL: ${LOG_LEVEL:-}
       OSMAND_PATH: ${OSMAND_PATH:-}
@@ -47,10 +52,6 @@ services:
       TRACKER_LABEL_MAX_LENGTH: ${TRACKER_LABEL_MAX_LENGTH:-}
       MAX_POSITION_AGE_MS: ${MAX_POSITION_AGE_MS:-}
       MAX_FUTURE_SKEW_MS: ${MAX_FUTURE_SKEW_MS:-}
-    # Port na hoscie = ten, ktory wpiszesz w panelu Mikrusa.
-    # Wewnatrz kontenera serwer zawsze slucha na 3000.
-    ports:
-      - "${RELAY_PORT:-40255}:3000"
     mem_limit: 256m
     logging:
       driver: json-file
